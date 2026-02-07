@@ -1,0 +1,151 @@
+stages:
+  - validate
+  - plan
+  - provision
+  - deploy
+  - test
+  - cleanup
+
+terraform_validate:
+  stage: validate
+  image: hashicorp/terraform:latest
+
+  before_script:
+    - cd terraform
+
+  script:
+    - terraform init
+    - terraform validate
+    - terraform fmt -check
+
+terraform_lint:
+  stage: validate
+  image: ghcr.io/terraform-linters/tflint:latest
+
+  before_script:
+    - cd terraform
+
+  script:
+    - tflint
+
+docker_validate:
+  stage: validate
+  image: docker:latest
+
+  services:
+    - docker:dind
+
+  script:
+    - docker compose version
+    - docker compose config
+
+terraform_plan:
+  stage: plan
+  image: hashicorp/terraform:latest
+
+  before_script:
+    - cd terraform
+
+  script:
+    - terraform init
+    - terraform plan -out=tfplan
+
+  artifacts:
+    paths:
+      - terraform/tfplan
+
+terraform_apply:
+  stage: provision
+  image: hashicorp/terraform:latest
+
+  before_script:
+    - cd terraform
+
+  script:
+    - terraform init
+    - terraform apply -auto-approve
+    - terraform output -raw instance_public_ip > server_ip.txt
+    - terraform output -raw private_key > ssh_key.pem
+
+  artifacts:
+    paths:
+      - terraform/server_ip.txt
+      - terraform/ssh_key.pem
+
+  when: manual
+
+deploy_directus:
+  stage: deploy
+  image: alpine:latest
+
+  before_script:
+    - apk add --no-cache openssh-client bash
+    - chmod 600 terraform/ssh_key.pem
+
+  script:
+    - SERVER_IP=$(cat terraform/server_ip.txt)
+
+    # Copy docker-compose to server
+    - scp -o StrictHostKeyChecking=no -i terraform/ssh_key.pem docker-compose.yml ubuntu@$SERVER_IP:/home/ubuntu/
+
+    # Create .env file on server
+    - ssh -o StrictHostKeyChecking=no -i terraform/ssh_key.pem ubuntu@$SERVER_IP "
+        echo ADMIN_EMAIL=$ADMIN_EMAIL >> .env &&
+        echo ADMIN_PASSWORD=$ADMIN_PASSWORD >> .env &&
+        echo DB_PASSWORD=$DB_PASSWORD >> .env &&
+        echo DIRECTUS_SECRET=$DIRECTUS_SECRET >> .env
+      "
+
+    # Run containers
+    - ssh -o StrictHostKeyChecking=no -i terraform/ssh_key.pem ubuntu@$SERVER_IP "
+        docker compose up -d
+      "
+
+health_check:
+  stage: test
+  image: curlimages/curl:latest
+
+  script:
+    - SERVER_IP=$(cat terraform/server_ip.txt)
+    - curl --retry 10 --retry-delay 5 http://$SERVER_IP:8055
+
+capture_homepage:
+  stage: test
+  image: curlimages/curl:latest
+
+  script:
+    - SERVER_IP=$(cat terraform/server_ip.txt)
+    - curl http://$SERVER_IP:8055 -o directus_homepage.html
+
+  artifacts:
+    paths:
+      - directus_homepage.html
+
+generate_report:
+  stage: test
+  image: alpine:latest
+
+  script:
+    - SERVER_IP=$(cat terraform/server_ip.txt)
+    - echo "# Deployment Report" > deployment_report.md
+    - echo "## Server IP: $SERVER_IP" >> deployment_report.md
+    - echo "## Directus URL: http://$SERVER_IP:8055" >> deployment_report.md
+    - echo "## Deployment Status: SUCCESS" >> deployment_report.md
+    - echo "## Timestamp: $(date)" >> deployment_report.md
+
+  artifacts:
+    paths:
+      - deployment_report.md
+
+terraform_destroy:
+  stage: cleanup
+  image: hashicorp/terraform:latest
+
+  before_script:
+    - cd terraform
+
+  script:
+    - terraform init
+    - terraform destroy -auto-approve
+
+  when: manual
