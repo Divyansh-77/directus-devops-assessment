@@ -127,10 +127,10 @@ generate_report:
 
   script:
     - SERVER_IP=$(cat terraform/server_ip.txt)
-    - echo "# Deployment Report" > deployment_report.md
+    - echo '# Deployment Report' > deployment_report.md
     - echo "## Server IP: $SERVER_IP" >> deployment_report.md
     - echo "## Directus URL: http://$SERVER_IP:8055" >> deployment_report.md
-    - echo "## Deployment Status: SUCCESS" >> deployment_report.md
+    - echo '## Deployment Status: SUCCESS' >> deployment_report.md
     - echo "## Timestamp: $(date)" >> deployment_report.md
 
   artifacts:
