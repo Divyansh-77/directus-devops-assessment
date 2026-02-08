@@ -40,6 +40,7 @@ docker_validate:
     DOCKER_TLS_CERTDIR: ""
   script:
     - docker compose version
+    - cat docker-compose.yml  # This is for debugging it will print the file to logs
     - docker compose -f docker-compose.yml config
 
 
