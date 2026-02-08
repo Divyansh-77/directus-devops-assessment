@@ -7,221 +7,142 @@ stages:
   - cleanup
 
 
-
-# TERRAFORM VALIDATION
+# STAGE: VALIDATE
 
 
 terraform_validate:
   stage: validate
-
   image:
     name: hashicorp/terraform:latest
     entrypoint: [""]
-
   before_script:
     - cd terraform
-
   script:
     - terraform init
     - terraform fmt -check
     - terraform validate
 
-
-
-
-# TERRAFORM LINT
-
 terraform_lint:
   stage: validate
   image: ghcr.io/terraform-linters/tflint:latest
-
   script:
     - cd terraform
     - tflint --init
     - tflint
 
-
-
-
-
-
-# DOCKER COMPOSE VALIDATION
-
-
 docker_validate:
   stage: validate
   image: docker:24.0
-
   services:
     - docker:24.0-dind
-
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
-
   script:
-    - ls -la
     - docker compose version
     - docker compose -f docker-compose.yml config
 
- 
 
-
-
-# TERRAFORM PLAN
-
+# STAGE: PLAN & PROVISION
 
 terraform_plan:
   stage: plan
-
   image:
     name: hashicorp/terraform:latest
     entrypoint: [""]
-
   before_script:
     - cd terraform
-
   script:
     - terraform init
     - terraform plan -out=tfplan
-
   artifacts:
     paths:
       - terraform/tfplan
 
-
-
-
-# TERRAFORM APPLY (MANUAL)
-
-
 terraform_apply:
   stage: provision
-
   image:
     name: hashicorp/terraform:latest
     entrypoint: [""]
-
   before_script:
     - cd terraform
-
   script:
     - terraform init
     - terraform apply -auto-approve
     - terraform output -raw instance_public_ip > server_ip.txt
     - terraform output -raw private_key > ssh_key.pem
-
   artifacts:
     paths:
       - terraform/server_ip.txt
       - terraform/ssh_key.pem
-
   when: manual
 
-
-
-
-# DEPLOY DIRECTUS
+# STAGE: DEPLOY
 
 
 deploy_directus:
   stage: deploy
   image: alpine:latest
-
   before_script:
     - apk add --no-cache openssh-client bash
     - chmod 600 terraform/ssh_key.pem
-
   script:
     - |
       SERVER_IP=$(cat terraform/server_ip.txt)
-
-      echo "Deploying Directus to $SERVER_IP"
-
-      scp -o StrictHostKeyChecking=no \
-          -i terraform/ssh_key.pem \
-          docker-compose.yml ubuntu@$SERVER_IP:/home/ubuntu/
-
-      ssh -o StrictHostKeyChecking=no \
-          -i terraform/ssh_key.pem ubuntu@$SERVER_IP << EOF
+      echo "Deploying to $SERVER_IP"
+      scp -o StrictHostKeyChecking=no -i terraform/ssh_key.pem docker-compose.yml ubuntu@$SERVER_IP:/home/ubuntu/
+      ssh -o StrictHostKeyChecking=no -i terraform/ssh_key.pem ubuntu@$SERVER_IP << EOF
         echo "ADMIN_EMAIL=$ADMIN_EMAIL" > .env
         echo "ADMIN_PASSWORD=$ADMIN_PASSWORD" >> .env
         echo "DB_PASSWORD=$DB_PASSWORD" >> .env
         echo "DIRECTUS_SECRET=$DIRECTUS_SECRET" >> .env
-
         docker compose up -d
       EOF
 
 
-
-
-# HEALTH CHECK
+# STAGE: TEST & CLEANUP
 
 
 health_check:
   stage: test
   image: curlimages/curl:latest
-
   script:
     - SERVER_IP=$(cat terraform/server_ip.txt)
     - curl --retry 20 --retry-delay 5 http://$SERVER_IP:8055
 
-
-
-
-# CAPTURE HOMEPAGE
-
-
 capture_homepage:
   stage: test
   image: curlimages/curl:latest
-
   script:
     - SERVER_IP=$(cat terraform/server_ip.txt)
     - curl http://$SERVER_IP:8055 -o directus_homepage.html
-
   artifacts:
     paths:
       - directus_homepage.html
 
-
-
-# GENERATE DEPLOYMENT REPORT
-
 generate_report:
   stage: test
   image: alpine:latest
-
   script:
     - |
       SERVER_IP=$(cat terraform/server_ip.txt)
-
       echo "# Deployment Report" > deployment_report.md
       echo "Server IP: $SERVER_IP" >> deployment_report.md
       echo "Directus URL: http://$SERVER_IP:8055" >> deployment_report.md
       echo "Deployment Status: SUCCESS" >> deployment_report.md
       echo "Timestamp: $(date)" >> deployment_report.md
-
   artifacts:
     paths:
       - deployment_report.md
 
-
-
-# DESTROY INFRA (MANUAL)
-
 terraform_destroy:
   stage: cleanup
-
   image:
     name: hashicorp/terraform:latest
     entrypoint: [""]
-
   before_script:
     - cd terraform
-
   script:
     - terraform init
     - terraform destroy -auto-approve
-
   when: manual
