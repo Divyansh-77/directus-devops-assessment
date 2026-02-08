@@ -94,13 +94,20 @@ deploy_directus:
     - |
       SERVER_IP=$(cat terraform/server_ip.txt)
       echo "Deploying to $SERVER_IP"
+      
+      # 1. Copy the file
       scp -o StrictHostKeyChecking=no -i terraform/ssh_key.pem docker-compose.yml ubuntu@$SERVER_IP:/home/ubuntu/
+      
+      # 2. Run Deployment (Try Modern, fallback to Legacy)
       ssh -o StrictHostKeyChecking=no -i terraform/ssh_key.pem ubuntu@$SERVER_IP << EOF
         echo "ADMIN_EMAIL=$ADMIN_EMAIL" > .env
         echo "ADMIN_PASSWORD=$ADMIN_PASSWORD" >> .env
         echo "DB_PASSWORD=$DB_PASSWORD" >> .env
         echo "DIRECTUS_SECRET=$DIRECTUS_SECRET" >> .env
-        docker compose up -d
+        
+        echo "Starting Docker containers..."
+        # Try sudo docker compose (v2) first, if fails, try sudo docker-compose (v1)
+        sudo docker compose up -d || sudo docker-compose up -d
       EOF
 
 
