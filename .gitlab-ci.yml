@@ -35,7 +35,6 @@ terraform_validate:
 terraform_lint:
   stage: validate
   image: ghcr.io/terraform-linters/tflint:latest
-
   script:
     - tflint --chdir=terraform
 
