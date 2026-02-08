@@ -26,9 +26,8 @@ terraform_lint:
   stage: validate
   image: ghcr.io/terraform-linters/tflint:latest
   script:
-    - cd terraform
-    - tflint --init
-    - tflint
+    - tflint --init --chdir=terraform
+    - tflint --chdir=terraform
 
 docker_validate:
   stage: validate
@@ -40,8 +39,13 @@ docker_validate:
     DOCKER_TLS_CERTDIR: ""
   script:
     - docker compose version
-    - cat docker-compose.yml  # This is for debugging it will print the file to logs
-    - docker compose -f docker-compose.yml config
+    - |
+      if [ -s docker-compose.yml ]; then
+        docker compose -f docker-compose.yml config
+      else
+        echo "ERROR: docker-compose.yml is empty or missing!"
+        exit 1
+      fi
 
 
 # STAGE: PLAN & PROVISION
