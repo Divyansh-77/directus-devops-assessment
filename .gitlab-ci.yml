@@ -24,10 +24,13 @@ terraform_validate:
 
 terraform_lint:
   stage: validate
-  image: ghcr.io/terraform-linters/tflint:latest
+  image:
+    name: ghcr.io/terraform-linters/tflint:latest
+    entrypoint: [""]
   script:
-    - tflint --init --chdir=terraform
-    - tflint --chdir=terraform
+    - cd terraform
+    - tflint --init
+    - tflint
 
 docker_validate:
   stage: validate
@@ -39,16 +42,11 @@ docker_validate:
     DOCKER_TLS_CERTDIR: ""
   script:
     - docker compose version
-    - |
-      if [ -s docker-compose.yml ]; then
-        docker compose -f docker-compose.yml config
-      else
-        echo "ERROR: docker-compose.yml is empty or missing!"
-        exit 1
-      fi
+    - docker compose -f docker-compose.yml config
 
 
 # STAGE: PLAN & PROVISION
+
 
 terraform_plan:
   stage: plan
@@ -81,6 +79,7 @@ terraform_apply:
       - terraform/server_ip.txt
       - terraform/ssh_key.pem
   when: manual
+
 
 # STAGE: DEPLOY
 
