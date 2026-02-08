@@ -31,12 +31,16 @@ terraform_validate:
 
 # TERRAFORM LINT
 
-
 terraform_lint:
   stage: validate
   image: ghcr.io/terraform-linters/tflint:latest
+
   script:
-    - tflint --chdir=terraform
+    - cd terraform
+    - tflint --init
+    - tflint
+
+
 
 
 
@@ -46,7 +50,6 @@ terraform_lint:
 
 docker_validate:
   stage: validate
-
   image: docker:24.0
 
   services:
@@ -57,9 +60,11 @@ docker_validate:
     DOCKER_TLS_CERTDIR: ""
 
   script:
+    - ls -la
     - docker compose version
-    - docker compose config
+    - docker compose -f docker-compose.yml config
 
+ 
 
 
 
