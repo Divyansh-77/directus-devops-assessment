@@ -13,7 +13,7 @@ Pipeline-driven infrastructure provisioning and container deployment on AWS with
 ## Architecture
 
 ```
-Developer → GitLab CI → Terraform → AWS EC2 → Docker → Directus
+Developer → GitLab CI → Terraform → AWS EC2 → Docker → Directus.
 ```
 
 ---
